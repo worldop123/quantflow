@@ -1,0 +1,122 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 每日 03:00 UTC 定期扫描(发现新披露的依赖漏洞)
+    - cron: "0 3 * * *"
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- 依赖漏洞扫描(pip-audit) ----------
+  dependency-scan:
+    name: Dependency Vulnerability Scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/pyproject.toml"
+
+      - name: Sync dependencies
+        run: uv sync
+
+      - name: Install pip-audit
+        run: uv pip install pip-audit
+
+      - name: Run dependency vulnerability scan
+        run: |
+          uv run python -m pip_audit --format json --strict > /tmp/pip-audit.json || true
+          uv run python -m pip_audit --format columns || true
+          # 解析 JSON,有漏洞则退出 1
+          python -c "import json,sys; d=json.load(open('/tmp/pip-audit.json')); n=sum(len(x.get('vulns',[])) for x in d.get('dependencies',[])); sys.exit(1 if n else 0)"
+
+  # ---------- SAST 静态安全扫描(bandit) ----------
+  sast-bandit:
+    name: SAST (bandit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install bandit
+        run: pip install bandit[toml]
+
+      - name: Run bandit SAST scan
+        # -lll:仅报告 MEDIUM 及以上;-r:递归 backend 目录
+        # 排除 tests 与 alembic 迁移
+        run: bandit -r . -lll -x ./tests,./alembic -f json -o /tmp/bandit.json || true
+
+      - name: Bandit summary
+        run: bandit -r . -lll -x ./tests,./alembic || true
+
+      - name: Fail on high severity issues
+        # 仅当存在 HIGH 级别问题才失败
+        run: |
+          python -c "import json; d=json.load(open('/tmp/bandit.json')); high=[i for i in d.get('results',[]) if i.get('issue_severity')=='HIGH']; exit(1 if high else 0)"
+
+  # ---------- 密钥泄露检测(gitleaks) ----------
+  secret-scan:
+    name: Secret Leak Detection (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 拉取完整历史,扫描所有提交
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 私有仓库需配置 GITLEAKS_LICENSE;开源仓库可省略
+          # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  # ---------- 项目内置漏洞扫描脚本(集成 vuln_scan.py) ----------
+  project-vuln-scan:
+    name: Project Vuln Scan (vuln_scan.py)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync
+
+      - name: Run project vulnerability scanner
+        run: uv run python -m security.vuln_scan --pyproject pyproject.toml

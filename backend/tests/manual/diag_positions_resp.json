@@ -1,0 +1,91 @@
+﻿{
+    "tenant_id":  "e2231d76-295e-4425-86a4-fd538b429ff4",
+    "timestamp":  "2026-07-25T18:12:07.955440+00:00",
+    "cached":  true,
+    "positions":  [
+                      {
+                          "tenant_id":  "e2231d76-295e-4425-86a4-fd538b429ff4",
+                          "exchange":  "binance",
+                          "is_testnet":  true,
+                          "symbol":  "BTC/USDT",
+                          "trade_type":  "spot",
+                          "side":  "long",
+                          "amount":  0.0000999,
+                          "entry_price":  64020.01,
+                          "current_price":  64377.01,
+                          "unrealized_pnl":  0.0356642,
+                          "realized_pnl":  0.0,
+                          "leverage":  1.0,
+                          "margin":  null,
+                          "liquidation_price":  null,
+                          "source":  "exchange",
+                          "trader_id":  "73278471-2329-450d-a798-1f8d950b6ccc",
+                          "api_key_id":  "2aa5ad79-0a02-4ee0-a2bb-7e54a9de1178",
+                          "extra":  {
+                                        "asset":  "BTC",
+                                        "free":  0.0000999,
+                                        "used":  0.0
+                                    },
+                          "stop_loss_price":  null,
+                          "take_profit_price":  null,
+                          "protection_mode":  null,
+                          "position_id":  null
+                      },
+                      {
+                          "tenant_id":  "e2231d76-295e-4425-86a4-fd538b429ff4",
+                          "exchange":  "okx",
+                          "is_testnet":  true,
+                          "symbol":  "DOGE/USDT",
+                          "trade_type":  "spot",
+                          "side":  "long",
+                          "amount":  53784.015317829,
+                          "entry_price":  0.0741,
+                          "current_price":  0.07336,
+                          "unrealized_pnl":  -93.6380245061937,
+                          "realized_pnl":  0.0,
+                          "leverage":  1.0,
+                          "margin":  null,
+                          "liquidation_price":  null,
+                          "source":  "exchange",
+                          "trader_id":  null,
+                          "api_key_id":  "0d8b3123-8db4-4e75-918b-0909208a2935",
+                          "extra":  {
+                                        "asset":  "DOGE",
+                                        "free":  53784.015317829,
+                                        "used":  0.0
+                                    },
+                          "stop_loss_price":  null,
+                          "take_profit_price":  null,
+                          "protection_mode":  null,
+                          "position_id":  null
+                      },
+                      {
+                          "tenant_id":  "e2231d76-295e-4425-86a4-fd538b429ff4",
+                          "exchange":  "okx",
+                          "is_testnet":  true,
+                          "symbol":  "BTC/USDT",
+                          "trade_type":  "spot",
+                          "side":  "long",
+                          "amount":  0.00049929021,
+                          "entry_price":  63005.51504349454,
+                          "current_price":  64376.4,
+                          "unrealized_pnl":  0.6146818522064532,
+                          "realized_pnl":  0.0,
+                          "leverage":  1.0,
+                          "margin":  null,
+                          "liquidation_price":  null,
+                          "source":  "exchange",
+                          "trader_id":  null,
+                          "api_key_id":  "0d8b3123-8db4-4e75-918b-0909208a2935",
+                          "extra":  {
+                                        "asset":  "BTC",
+                                        "free":  0.00049929021,
+                                        "used":  0.0
+                                    },
+                          "stop_loss_price":  null,
+                          "take_profit_price":  null,
+                          "protection_mode":  null,
+                          "position_id":  null
+                      }
+                  ]
+}

@@ -1,0 +1,447 @@
+name: cc
+
+services:
+  # ---------- PostgreSQL 16 + TimescaleDB ----------
+  # 使用 TimescaleDB 镜像(基于 pg16):项目 init-db.sql 依赖 timescaledb 扩展,
+  # 普通 postgres:16-alpine 会导致 CREATE EXTENSION timescaledb 失败。
+  postgres:
+    image: timescale/timescaledb:2.17.2-pg16
+    container_name: cc-postgres
+    restart: unless-stopped
+    # 2026-07-28(3role-e2e S-7):TimescaleDB 镜像默认 idle_in_transaction_session_timeout=1min,
+    # 三角色 E2E 高负载下请求排队 → 事务空转超 60s → PG 强杀连接 → 后端 commit 报
+    # InterfaceError "connection is closed" → 页面 500。禁用此超时(0=无限),
+    # 让应用层(get_db 的 except BaseException + rollback try/except)自行管理事务生命周期。
+    command: postgres -c idle_in_transaction_session_timeout=0 -c statement_timeout=0
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+      POSTGRES_USER: ${POSTGRES_USER:-cc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cc_secret_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-cc}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cc} -d ${POSTGRES_DB:-cc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # 2026-07-25 稳定性:内存硬限 512MB(TimescaleDB 时序数据量大时可调到 1GB);
+    # 日志轮转防磁盘满(单文件 10MB × 3 文件 = 30MB 上限)。
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+
+  # ---------- Redis ----------
+  # 2026-07-25 修复 OOM:此前无 maxmemory 限制,行情缓存堆积吃 5.77GB / 4402 key,
+  # 挤占 WSL2 内存导致前端容器 Next.js dev 编译时 ENOMEM 崩溃(前端老是停止中断的根因)。
+  # 现强制 maxmemory 2GB + allkeys-lru 驱逐(LRU 自动淘汰冷数据),防止再次膨胀。
+  redis:
+    image: redis:7-alpine
+    container_name: cc-redis
+    restart: unless-stopped
+    ports:
+      # H22(2026-07-26):宿主端口仅绑 127.0.0.1,不暴露公网/局域网。
+      # 容器间通信走 Docker 网络(backend → redis:6379),不受此绑定影响。
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    environment:
+      TZ: Asia/Shanghai
+      # H22:redis-cli 自动读取 REDISCLI_AUTH 作为密码(healthcheck 用),不在命令行暴露密码。
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    # maxmemory 2GB + allkeys-lru 驱逐:行情/ticker 等热数据保留,冷数据自动淘汰。
+    # 注:2GB 是 WSL2 默认 7.9GB 总内存下的合理上限(预留 ~5GB 给 backend/frontend/postgres)。
+    # 如主机内存充裕(>=32GB),可调到 4GB;如 WSL2 内存紧张(<8GB),调到 1GB。
+    # AOF 自动重写(2026-07-25):appendonly 持久化会让 AOF 文件持续增长,即使内存驱逐了数据,
+    # AOF 文件也不会自动缩小。加 auto-aof-rewrite-percentage 100(文件翻倍时触发重写)
+    # + auto-aof-rewrite-min-size 64mb(最小 64MB 才触发,避免小文件频繁重写)。
+    # H22:--requirepass 强制密码认证(密码由 .env REDIS_PASSWORD 注入)。
+    command: redis-server --appendonly yes --maxmemory 2gb --maxmemory-policy allkeys-lru --auto-aof-rewrite-percentage 100 --auto-aof-rewrite-min-size 64mb --requirepass ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # 2026-07-25 稳定性:内存硬限 2GB(与 maxmemory 对齐,防 Redis 自身内存膨胀);
+    # 日志轮转防磁盘满。
+    mem_limit: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+
+  # ---------- Kafka (KRaft 单节点,可选行情总线) ----------
+  # 默认不启动(profiles 控制):MARKET_DATA_BUS=redis 时无需 kafka。
+  # 需要时:docker compose --profile kafka up -d
+  kafka:
+    image: bitnami/kafka:latest
+    container_name: cc-kafka
+    restart: unless-stopped
+    profiles: ["kafka"]
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      TZ: Asia/Shanghai
+      KAFKA_CFG_NODE_ID: "1"
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    volumes:
+      - kafka_data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+    networks:
+      - default
+
+  # ---------- Backend (FastAPI) ----------
+  # 生产模式:build from Dockerfile(已 COPY 源码 + uv sync 安装依赖)
+  # 开发模式:volume 挂载 ./backend:/app + command 覆盖为 --reload
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cc-backend
+    restart: unless-stopped
+    working_dir: /app
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./backend:/app
+      # 用命名卷隔离容器 Linux venv,避免宿主机 Windows .venv 经 bind mount 覆盖
+      # 镜像内置的 Linux venv(导致 uv run I/O error)。首次挂载自动从镜像复制。
+      - backend_venv:/app/.venv
+      # H18(2026-07-26):容器以非 root 用户 appuser(UID 1000)运行,
+      # uv 缓存目录跟随用户 HOME 改为 /home/appuser/.cache/uv。
+      - backend_uv_cache:/home/appuser/.cache/uv
+      # QF-P4-3:后端日志持久化卷(stdout 仍由 Docker json-file 捕获,
+      # 此处为文件日志 RotatingFileHandler 写入 /app/logs/{app,error,audit}.log)。
+      # 容器重启后日志不丢,支持事后审计 / 交易追溯 / Bug 复盘。
+      - backend_logs:/app/logs
+    # 启动钩子:alembic upgrade(若已配置迁移)→ uvicorn;
+    # ensure_default_admin 由应用 lifespan 自动调用(见 main.py)。
+    #
+    # QF-P4-1(2026-07-26):alembic.ini 已正式配置,启动时自动 upgrade head。
+    # PYTHONPATH=/app 双保险:alembic.ini 的 prepend_sys_path=. 通常足够,
+    # 但部分 uv run 调用路径下 sys.path 不含 cwd,显式设置避免 env.py import common.* 失败。
+    # alembic 失败不阻断启动(|| echo 兜底);ensure_schema 兜底已在 lifespan 内执行。
+    #
+    # 端口说明(见 docs/port-allocation.md):
+    # - 容器内固定 8000(healthcheck/Dockerfile EXPOSE/此处 --port 三处须一致);
+    # - 宿主端口由上方 ports 映射的 ${BACKEND_PORT:-8000} 控制,可在 .env 覆盖。
+    # 改容器内端口须同步:Dockerfile EXPOSE、本行 --port、下方 healthcheck URL。
+    command: >
+      sh -c "test -f alembic.ini && PYTHONPATH=/app uv run alembic upgrade head || echo '[startup] alembic 迁移失败或未配置,跳过(ensure_schema 将兜底)' ;
+             uv run uvicorn main:app --host 0.0.0.0 --port 8000"
+    environment:
+      TZ: Asia/Shanghai
+      APP_ENV: ${APP_ENV:-development}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_NAME: ${APP_NAME:-cc}
+      API_V1_PREFIX: ${API_V1_PREFIX:-/api/v1}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-cc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cc_secret_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-cc}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-cc}:${POSTGRES_PASSWORD:-cc_secret_change_me}@postgres:5432/${POSTGRES_DB:-cc}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: ${SECRET_KEY}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:-}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@admin.com}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-adminAdmin123}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-[]}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_FLASH_MODEL: ${DEEPSEEK_FLASH_MODEL:-deepseek-v4-flash}
+      DEEPSEEK_PRO_MODEL: ${DEEPSEEK_PRO_MODEL:-deepseek-v4-pro}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS}
+      MARKET_DATA_BUS: ${MARKET_DATA_BUS:-redis}
+      # ---- 交易所代理(2026-07-25 E2E:国内 Docker 容器走宿主机 VPN)----
+      # 容器内 127.0.0.1 是容器自身,需用 host.docker.internal 才能访问宿主机 VPN 代理。
+      # host.docker.internal 由 Docker Desktop for Windows/Mac 自动解析;Linux 需 extra_hosts。
+      # 留空(海外部署)= 直连;非空(国内开发)= 走宿主机 Clash/V2Ray。
+      EXCHANGE_HTTP_PROXY: ${EXCHANGE_HTTP_PROXY_DOCKER:-}
+      EXCHANGE_HTTPS_PROXY: ${EXCHANGE_HTTPS_PROXY_DOCKER:-}
+      # ---- OmniRoute 免费模型网关(2026-07-24 集成)----
+      # 默认指向 compose 内的 omniroute 服务;可被 .env / KeyStore 覆盖指向远端实例。
+      OMNIROUTE_BASE_URL: ${OMNIROUTE_BASE_URL:-http://omniroute:20128/v1}
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+      # 6 直连免费 provider(网关冗余,各有独立免费层;留空则不启用)
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      SAMBANOVA_API_KEY: ${SAMBANOVA_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      # ---- 中国版模型(2026-07-25 E2E:辅助任务用免费模型,DeepSeek 核心决策)----
+      MIMO_API_KEY: ${MIMO_API_KEY:-}
+      MIMO_BASE_URL: ${MIMO_BASE_URL:-https://token-plan-cn.xiaomimimo.com/v1}
+      MIMO_MODEL: ${MIMO_MODEL:-mimo-v2.5}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-}
+      ZHIPU_API_KEY: ${ZHIPU_API_KEY:-}
+      KIMI_API_KEY: ${KIMI_API_KEY:-}
+      KIMI_BASE_URL: ${KIMI_BASE_URL:-https://api.moonshot.cn/v1}
+      SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY:-}
+      SILICONFLOW_BASE_URL: ${SILICONFLOW_BASE_URL:-https://api.siliconflow.cn/v1}
+      # ---- Agnes 数据整理(2026-07-27:AUX_DATA_PREPARATION 数据整理模型,
+      # orchestrator._prepare_data_with_llm 调用,把市场+新闻+链上数据整理成简报投喂 DeepSeek)----
+      AGNES_API_KEY: ${AGNES_API_KEY:-}
+      AGNES_BASE_URL: ${AGNES_BASE_URL:-}
+      AGNES_MODEL: ${AGNES_MODEL:-agnes-2.0-flash}
+      DATA_PREPARATION_PROVIDER: ${DATA_PREPARATION_PROVIDER:-agnes}
+      DATA_PREPARATION_MODEL: ${DATA_PREPARATION_MODEL:-agnes-2.0-flash}
+      # ---- 通知渠道(2026-07-25 E2E:飞书/Telegram/SMTP)----
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      FEISHU_BOT_WEBHOOK: ${FEISHU_BOT_WEBHOOK:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_GROUP_ID: ${TELEGRAM_GROUP_ID:-}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-QuantFlow}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-true}
+      # ---- 新闻聚合 / 链上数据源(2026-07-26 集成)----
+      # Etherscan API:鲸鱼转账 ERC20 Transfer 事件扫描(免费 RPC 不支持 eth_getLogs)。
+      # 用户已提供 Key(sddsds_整理_明文版.md 第七节)。
+      ETHERSCAN_API_KEY: ${ETHERSCAN_API_KEY:-}
+      # CryptoCompare News API:留空时匿名访问触发 401 自动冷却 30min(期间仅走 RSS)。
+      CRYPTOCOMPARE_API_KEY: ${CRYPTOCOMPARE_API_KEY:-}
+      # CryptoPanic API v1:可选,系统已内置 3 个免费 RSS 源(Cointelegraph/Bitcoin.com/CryptoSlate)。
+      CRYPTOPANIC_API_TOKEN: ${CRYPTOPANIC_API_TOKEN:-}
+      # ---- 国际版模型(2026-07-28 补齐:用户文档第四节;此前未注入容器导致 Key 闲置)----
+      NVIDIA_NIM_API_KEY: ${NVIDIA_NIM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_PROJECT_ID: ${GEMINI_PROJECT_ID:-}
+      COHERE_API_KEY: ${COHERE_API_KEY:-}
+      TOGETHER_AI_API_KEY: ${TOGETHER_AI_API_KEY:-}
+      # ---- 中国版模型补充(2026-07-28:腾讯混元/百度千帆/MiniMax)----
+      TENCENT_HUNYUAN_SECRET_ID: ${TENCENT_HUNYUAN_SECRET_ID:-}
+      TENCENT_HUNYUAN_SECRET_KEY: ${TENCENT_HUNYUAN_SECRET_KEY:-}
+      BAIDU_QIANFAN_API_KEY: ${BAIDU_QIANFAN_API_KEY:-}
+      BAIDU_QIANFAN_SECRET_KEY: ${BAIDU_QIANFAN_SECRET_KEY:-}
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      MINIMAX_GROUP_ID: ${MINIMAX_GROUP_ID:-}
+      # ---- 本地模型 Ollama(2026-07-28:用户文档第六节)----
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
+      OLLAMA_DEFAULT_MODEL: ${OLLAMA_DEFAULT_MODEL:-qwen3.5}
+      # ---- 交易所 API Key(2026-07-28 补齐:用户文档第二节;KeyStore 加载 + 管理端展示)----
+      # 注:实际下单用 api_keys 表凭证(由 sync 脚本写入);此处供 KeyStore 管理端展示/测试连通性。
+      OKX_DEMO_API_KEY: ${OKX_DEMO_API_KEY:-}
+      OKX_DEMO_API_SECRET: ${OKX_DEMO_API_SECRET:-}
+      OKX_DEMO_PASSPHRASE: ${OKX_DEMO_PASSPHRASE:-}
+      OKX_LIVE_API_KEY: ${OKX_LIVE_API_KEY:-}
+      OKX_LIVE_API_SECRET: ${OKX_LIVE_API_SECRET:-}
+      OKX_LIVE_PASSPHRASE: ${OKX_LIVE_PASSPHRASE:-}
+      BINANCE_TESTNET_API_KEY: ${BINANCE_TESTNET_API_KEY:-}
+      BINANCE_TESTNET_API_SECRET: ${BINANCE_TESTNET_API_SECRET:-}
+      BINANCE_LIVE_API_KEY: ${BINANCE_LIVE_API_KEY:-}
+      BINANCE_LIVE_API_SECRET: ${BINANCE_LIVE_API_SECRET:-}
+      BYBIT_TESTNET_API_KEY: ${BYBIT_TESTNET_API_KEY:-}
+      BYBIT_TESTNET_API_SECRET: ${BYBIT_TESTNET_API_SECRET:-}
+      BYBIT_LIVE_API_KEY: ${BYBIT_LIVE_API_KEY:-}
+      BYBIT_LIVE_API_SECRET: ${BYBIT_LIVE_API_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 15s
+      # 2026-07-26 CLEAN-13 续:timeout 5s 在 /evolution 全量回归测试压力下不够用 ——
+      # 后台 AllTickersPoller publish 风暴 + 40 页并发请求瞬时占满事件循环,/health 排队
+      # 等待下一个 yield,实测偶发 2.25s+。提到 10s 给事件循环足够缓冲,避免 5s 超时
+      # 触发 docker unhealthy → 容器重启 → 测试 in-flight 请求 ERR_EMPTY_RESPONSE。
+      # 2026-07-28(3role-e2e S-7):三角色全量 E2E(3×48 页 + 按钮枚举)压力更大,
+      # 10s/10retries(150s)仍不够,实测 admin 跑完中途容器被重启 → dev 全线 500。
+      # 提到 20s/20retries(300s = 5 分钟容忍),确保长时测试不被重启打断。
+      timeout: 20s
+      retries: 20
+      start_period: 20s
+    # 2026-07-25 稳定性:内存硬限(FastAPI + uvicorn + 行情接收 + AI 推理调用);
+    # 跑交易时实测 ~1GB。2026-07-28(3role-e2e S-7):2GB 在三角色全量 E2E(3×48 页 +
+    # 按钮枚举)下内存飙到 81%+,峰值超 2GB → 进程被杀 → 测试中 ECONNREFUSED 瞬态失败。
+    # v17: 3个交易员全币种交易(K线加载+策略计算)内存峰值超3GB,
+    # 提到 5GB 确保全币种暴力盈利模式不 OOM。
+    # 日志轮转防磁盘满(后端日志量大,Latency 监控/行情数据/订单日志)。
+    mem_limit: 5g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+
+  # ---------- Frontend (Next.js) ----------
+  # 2026-07-25 修复:此前用 `profiles: ["frontend"]` 导致默认不启动,用户只能手动 pnpm dev
+  # 跑在终端 → 关终端就中断。现移除 profiles,跟后端一样默认启动 + restart: unless-stopped,
+  # 容器跑在 Docker daemon 里,与终端会话解耦,永不中断。
+  #
+  # 模式说明:
+  # - 当前(dev 模式):pnpm dev 热重载,首访每页 on-demand 编译(略慢,代码变更即时生效)。
+  #   适合 trae work 编码阶段。volume 已挂载 ./frontend:/app,代码改动同步到容器。
+  # - 生产模式(已验证可用,2026-07-25 build 全 27 页通过 + standalone 产物正常):
+  #   改 command 为 `sh -c "pnpm install --frozen-lockfile && pnpm build && pnpm start"`,
+  #   并把 build.target 改回 runner 瘦身。预编译页面秒开,适合部署/演示。
+  # 端口固定(用户 2026-07-25 强制约束 + project_memory.md):前端只用 3000。
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: builder
+    container_name: cc-frontend
+    restart: unless-stopped
+    working_dir: /app
+    ports:
+      # 端口说明(见 docs/port-allocation.md):
+      # - 容器内固定 3000(Next.js 默认;Dockerfile EXPOSE 3000 / runner PORT=3000);
+      # - 宿主端口固定 3000(用户 2026-07-25 强制约束:前端只用 3000)。
+      - "${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+      # QF-P4-3:Next.js .next 缓存持久化(dev 模式 on-demand 编译产物)。
+      # 容器重启后已编译的 chunk 保留,避免每次重启重新编译 33 页(首访 8s→<1s)。
+      - frontend_next_cache:/app/.next
+    # 开发模式(当前):pnpm dev 热重载。容器跑在 Docker daemon 里,关终端不影响。
+    # 注:端口 3000 由 package.json 的 dev script(`next dev --port 3000`)控制,
+    # 与 Dockerfile EXPOSE 3000 / ports 映射 3000:3000 三处一致。
+    # 此处不再重复传 --port 3000,避免命令行参数重复(next dev 收到两次 --port 会冗余)。
+    command: sh -c "pnpm install --no-frozen-lockfile && pnpm dev"
+    environment:
+      TZ: Asia/Shanghai
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      BACKEND_PORT: ${BACKEND_PORT:-8000}
+      # SC-2/solo-003:Next.js rewrites 代理目标(容器内服务端进程访问后端用服务名,非 localhost)。
+      # 本地 dev 由 frontend/.env.local 的 BACKEND_URL=http://localhost:8000 覆盖。
+      BACKEND_URL: http://backend:8000
+      # SC-2:复用后端 SECRET_KEY 作为 middleware 验签密钥(单一真相源,杜绝双密钥不同步)。
+      # 前端 middleware.ts 用 jose 验签 HS256,必须与后端 python-jose 签发密钥一致。
+      AUTH_JWT_SECRET: ${SECRET_KEY}
+      # 2026-07-25 修复 OOM:Next.js dev 模式编译 33 个页面需大量堆内存,
+      # 默认 Node 堆 ~1.5GB 不足导致 ENOMEM 崩溃。提升到 4GB(Redis 限制 2GB 后有空间)。
+      # QF-P4-4:再从 3072 提到 4096,解决 Next.js dev "approaching the used memory threshold"
+      # 自动重启问题(Next.js 15 在堆达 max-old-space-size*0.8 时主动重启 dev server,
+      # 3GB*0.8=2.4GB 阈值在编译 33 页瞬时峰值时被触发;4GB*0.8=3.2GB 阈值有充分余量)。
+      # 2026-07-26 再提到 6144:ExternalDataPoller 新增 /external-data 页 + 总页面 40+,
+      # 4GB heap 在编译 (dashboard)/traders 时仍 ENOMEM (scandir OOM),6GB 留充分余量。
+      NODE_OPTIONS: "--max-old-space-size=6144"
+      # 2026-07-27 修复热重载失效(solo-003 S-4 根因):Windows Docker Desktop bind mount
+      # (./frontend:/app)不向容器传播 inotify 事件 → watchpack 收不到文件变更 →
+      # Fast Refresh 全盲,dev server 永远服务陈旧编译产物(实测:文件 mtime 已更新,
+      # 重新编译后浏览器仍渲染旧 chunk)。开启轮询后 1s 粒度感知变更,热重载恢复。
+      # CPU 开销可忽略(单项目 ~1-3%),是 Windows Docker 前端开发的标准修法。
+      WATCHPACK_POLLING: "true"
+    depends_on:
+      backend:
+        condition: service_healthy
+    # 2026-07-25 稳定性:前端 healthcheck,自动检测 Next.js dev server 崩溃。
+    # 之前 OOM 崩溃后虽 restart: unless-stopped 会重启,但无 healthcheck 无法快速感知。
+    # wget --spider 检查首页 200(node:20-alpine 自带 wget,无需装 curl)。
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s  # Next.js dev 首次编译慢,给 60s 启动期
+    # 内存硬限 8GB(2026-07-26 从 5g 提到 8g)。
+    # 5GB 在编译 40+ 页时仍 OOM(ENOMEM scandir /app/app/(dashboard)/traders)。
+    # WSL2 12GB 总内存,8GB 给 frontend + 2GB 给 redis + backend/pg 共享剩余 2GB(实测 backend
+    # 1.3GB / pg 0.16GB,合计 < 2GB,余量充足)。编译完成后 frontend 实际驻留 ~1GB,
+    # 8GB 仅用于编译峰值,不长期占用。
+    mem_limit: 8g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+
+  # ---------- OmniRoute 免费模型网关(2026-07-24 集成)----------
+  # 自托管 OpenAI 兼容 AI 网关:一个端点接入 460+ 免费模型 / 90+ 免费层聚合,
+  # 内置 4 级 fallback / 熔断 / 限流堆叠 / RTK+Caveman 压缩(省 15-95% token)。
+  # **keyless 开箱即用**:全新安装零配置 ``auto`` 立即可用(无需 master key)。
+  # ``docker compose --profile omniroute up -d`` 显式拉起(默认不启动,用户 2026-07-25 紧急暂停:消耗过大)。
+  # backend 通过 http://omniroute:20128/v1 调用(容器间通信用服务名:容器内端口)。
+  # 面板:http://localhost:${OMNIROUTE_PORT:-20128}(可选填 master key 解锁付费 provider)。
+  # base_url 可被 .env OMNIROUTE_BASE_URL 覆盖指向远端实例。
+  # 运行时启用:即使容器启动,backend 仍由 settings.omniroute_enabled(默认 False)控制是否调用;
+  # 后台管理员可在「免费模型」页或系统配置中开启 omniroute_enabled 开关。
+  omniroute:
+    image: diegosouzapw/omniroute:latest
+    container_name: cc-omniroute
+    restart: unless-stopped
+    profiles: ["omniroute"]
+    ports:
+      # 容器内端口 20128 由镜像固定(omniroute 监听 20128);宿主端口默认 20128
+      # (用户 2026-07-25 强制约束:omniroute 为第三方网关,保持镜像默认 20128,
+      #  容器内=宿主=20128,不属 3001-3005 自建服务范围)。
+      - "${OMNIROUTE_PORT:-20128}:20128"
+    environment:
+      TZ: Asia/Shanghai
+      DATA_DIR: /app/data
+      # master key 可选(留空=keyless 免费模型;设置后用于面板鉴权与解锁付费 provider)
+      OMNIROUTE_MASTER_KEY: ${OMNIROUTE_MASTER_KEY:-}
+    volumes:
+      - omniroute_data:/app/data
+    healthcheck:
+      # 探测 /v1/models(网关自身 keyless 可达;无需 auth 头)。镜像基于 node,无 curl/python。
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:20128/v1/models',r=>{process.exit(r.statusCode<400?0:1)}).on('error',()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 6s
+      retries: 6
+      start_period: 25s
+    # 2026-07-25 稳定性:内存硬限 1GB(OmniRoute 网关本身轻量,1GB 足够)。
+    mem_limit: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+
+networks:
+  default:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  kafka_data:
+  backend_uv_cache:
+  backend_venv:
+  backend_logs:
+  frontend_node_modules:
+  frontend_next_cache:
+  omniroute_data:

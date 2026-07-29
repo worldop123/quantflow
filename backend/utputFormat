@@ -1,0 +1,8 @@
+HTTP/1.1 400 Bad Request
+date: Mon, 27 Jul 2026 11:13:23 GMT
+server: uvicorn
+content-length: 33
+content-type: application/json
+x-trace-id: 99020a426c774f84
+
+{"detail":"invalid json payload"}

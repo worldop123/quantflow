@@ -1,0 +1,68 @@
+﻿2026-07-27 19:46:40 [INFO   ] common.logging_config    | 日志系统初始化:level=DEBUG, dir=/app/logs(stdout + app.log + error.log + audit.log 双写)
+docker : INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+At line:1 char:1
++ docker logs cc-backend --since 12m 2>&1 | Out-File -FilePath c:\Users ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO  [alembic....PostgresqlImpl.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+2026-07-27 19:46:41 [DEBUG  ] passlib.utils.compat     | loaded lazy attr 'SafeConfigParser': <class 'configparser.ConfigParser'>
+2026-07-27 19:46:41 [DEBUG  ] passlib.utils.compat     | loaded lazy attr 'NativeStringIO': <class '_io.StringIO'>
+2026-07-27 19:46:41 [DEBUG  ] passlib.utils.compat     | loaded lazy attr 'BytesIO': <class '_io.BytesIO'>
+2026-07-27 19:46:41 [DEBUG  ] passlib.registry         | registered 'bcrypt' handler: <class 'passlib.handlers.bcrypt.bcrypt'>
+2026-07-27 19:46:51 [DEBUG  ] matplotlib               | matplotlib data path: /app/.venv/lib/python3.12/site-packages/matplotlib/mpl-data
+2026-07-27 19:46:51 [DEBUG  ] matplotlib               | CONFIGDIR=/home/appuser/.config/matplotlib
+2026-07-27 19:46:51 [DEBUG  ] matplotlib               | interactive is False
+2026-07-27 19:46:51 [DEBUG  ] matplotlib               | platform is linux
+2026-07-27 19:46:51 [DEBUG  ] matplotlib               | CACHEDIR=/home/appuser/.cache/matplotlib
+2026-07-27 19:46:51 [DEBUG  ] matplotlib.font_manager  | font search path [PosixPath('/app/.venv/lib/python3.12/site-packages/matplotlib/mpl-data/fonts/ttf'), PosixPath('/app/.venv/lib/python3.12/site-packages/matplotlib/mpl-data/fonts/afm'), PosixPath('/app/.venv/lib/python3.12/site-packages/matplotlib/mpl-data/fonts/pdfcorefonts')]
+2026-07-27 19:46:52 [INFO   ] matplotlib.font_manager  | generated new fontManager
+2026-07-27 19:47:02 [INFO   ] backtest.strategies.registry | [backtest_registry] 已注册回测策略: rsi
+2026-07-27 19:47:02 [INFO   ] backtest.strategies.registry | [backtest_registry] 已注册回测策略: sma_cross
+2026-07-27 19:47:02 [INFO   ] backtest.strategies.registry | [backtest_registry] 已注册回测策略: bollinger
+2026-07-27 19:47:06 [INFO   ] common.migrations        | 幂等迁移完成:全部 38 条已应用
+2026-07-27 19:47:06 [INFO   ] common.migrations        | 幂等建表完成:已补齐缺失表
+2026-07-27 19:47:06 [INFO   ] common.migrations        | 幂等迁移完成:role 枚举已追加 'developer' 值
+2026-07-27 19:47:06 [INFO   ] alembic.runtime.plugins  | setup plugin alembic.autogenerate.schemas
+2026-07-27 19:47:06 [INFO   ] alembic.runtime.plugins  | setup plugin alembic.autogenerate.tables
+2026-07-27 19:47:06 [INFO   ] alembic.runtime.plugins  | setup plugin alembic.autogenerate.types
+2026-07-27 19:47:06 [INFO   ] alembic.runtime.plugins  | setup plugin alembic.autogenerate.constraints
+2026-07-27 19:47:06 [INFO   ] alembic.runtime.plugins  | setup plugin alembic.autogenerate.defaults
+2026-07-27 19:47:06 [INFO   ] alembic.runtime.plugins  | setup plugin alembic.autogenerate.comments
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO:     Started server process [30]
+INFO:     Waiting for application startup.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+WARNI [market_data.news_poller] [news] CryptoCompare 返回 401(未授权),进入 1800s 冷却期(期间仅走 CryptoPanic RSS);请配置 CRYPTOCOMPARE_A
+PI_KEY 环境变量解除限制。
+WARNI [market_data.external_data_poller] [ext-data] coinglass 进入 600s 冷却期(reason=funding-500)
+WARNI [market_data.external_data_poller] [ext-data] coinglass funding BTC HTTP 500(进入冷却 600s): {"timestamp":17851528440
+56,"status":500,"error":"Internal Server Error","message":"","path":"/api/futures/fundingRate/current"}
+/app/.venv/lib/python3.12/site-packages/pandera/_pandas_deprecated.py:144: FutureWarning: Importing pandas-specific cla
+sses and functions from the
+top-level pandera module will be **removed in a future version of pandera**.
+If you're using pandera to validate pandas objects, we highly recommend updating
+your import:
+
+```
+# old import
+import pandera as pa
+
+# new import
+import pandera.pandas as pa
+```
+
+If you're using pandera to validate objects from other compatible libraries
+like pyspark or polars, see the supported libraries section of the documentation
+for more information on how to import pandera:
+
+https://pandera.readthedocs.io/en/stable/supported_libraries.html
+
+To disable this warning, set the environment variable:
+
+```
+export DISABLE_PANDERA_IMPORT_WARNING=True
+```
+
+  warnings.warn(_future_warning, FutureWarning)

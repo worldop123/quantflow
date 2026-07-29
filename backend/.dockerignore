@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+.python-version
+# 测试明文密钥(SC-6 本地真实测试用,严禁进镜像)
+tests/backend/live_keys.json
+# 日志
+*.log
+logs/
+# IDE / 知识库产物(不参与运行)
+.trae/
+.idea/
+.vscode/

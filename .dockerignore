@@ -1,0 +1,62 @@
+# Python
+__pycache__
+*.py[cod]
+*.egg-info
+.eggs
+*.egg
+.venv
+venv
+env
+.env.local
+
+# Node
+node_modules
+.next
+out
+dist
+.cache
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Git
+.git
+.gitignore
+
+# Logs
+*.log
+logs/
+
+# Test
+.pytest_cache
+.coverage
+htmlcov
+
+# Build context
+backend/logs/
+backend/.venv/
+frontend/.next/
+frontend/node_modules/
+
+# Data
+*.db
+*.sqlite
+dump.rdb
+
+# Large files
+*.zip
+*.tar.gz
+*.mp4
+*.pkl

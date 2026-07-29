@@ -1,0 +1,1050 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* 深色专业交易主题 — 应用始终为深色 */
+    /* QF-P2-2(2026-07-26):Inter 字体本地自托管(@fontsource/inter)。
+       font-family 名 "Inter" 由 @fontsource/inter/*.css 内 @font-face 定义。
+       容器内零外部网络请求,fallback 链兜底系统字体。 */
+    --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont,
+      "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    /* 背景层级:从最深到最浅 */
+    --background: 220 26% 5%; /* #0a0e14 页面背景 */
+    --card: 222 24% 9%; /* #131720 卡片背景 */
+    --popover: 222 26% 8%; /* 弹层背景 */
+    --secondary: 220 20% 13%; /* 次级表面 */
+    --muted: 220 18% 12%; /* 弱化背景 */
+    --accent: 220 18% 16%; /* 悬停/强调背景 */
+    /* solo-20260728-001:三级表面层级,制造"页面<分区<卡片"的视觉层次,
+       避免所有元素同一亮度导致的平铺堆叠感 */
+    --surface-1: 220 24% 6.5%; /* 分区带背景(比页面略亮) */
+    --surface-2: 222 22% 10.5%; /* 卡片/面板背景 */
+    --surface-3: 220 18% 14%; /* 卡片内嵌区/表头 */
+
+    /* 文本 */
+    --foreground: 210 20% 94%; /* 主文本(对比度≈13:1) */
+    /* solo-20260728-001:56%→65%,次要文字对比度 3.4:1→≈5.6:1 达 WCAG AA,
+       根因:描述/标签文字发虚难读(用户反馈"文字显示错乱不清晰") */
+    --muted-foreground: 215 16% 65%;
+    --card-foreground: 210 20% 94%;
+    --popover-foreground: 210 20% 94%;
+    --secondary-foreground: 210 20% 94%;
+    --accent-foreground: 210 20% 94%;
+
+    /* 主色:蓝 */
+    --primary: 217 91% 60%; /* #3b82f6 */
+    --primary-foreground: 0 0% 100%;
+
+    /* 语义色(暗色下降饱和,刺眼度↓ 可读性↑,参考 github-trading-terminal-ui.md) */
+    --success: 142 69% 58%; /* #4ade80 系 涨/运行中 */
+    --success-foreground: 142 70% 8%;
+    --danger: 0 74% 62%; /* #f87171 系 跌/错误 */
+    --danger-foreground: 0 70% 8%;
+    --warning: 38 92% 55%; /* 警告 */
+    --warning-foreground: 38 90% 8%;
+    --destructive: 0 74% 58%; /* 危险操作 */
+    --destructive-foreground: 0 0% 100%;
+
+    /* 边框/输入/聚焦环(17%→21%:区域分隔可见,消灭"一团黑") */
+    --border: 220 16% 21%;
+    --input: 220 16% 21%;
+    --ring: 217 91% 60%;
+
+    --radius: 0.375rem; /* 6px — 克制的圆角 */
+  }
+
+  .dark {
+    /* 与 :root 保持一致,html 标签带 dark 类时同样生效 */
+    --background: 220 26% 5%;
+    --card: 222 24% 9%;
+    --popover: 222 26% 8%;
+    --secondary: 220 20% 13%;
+    --muted: 220 18% 12%;
+    --accent: 220 18% 16%;
+    --surface-1: 220 24% 6.5%;
+    --surface-2: 222 22% 10.5%;
+    --surface-3: 220 18% 14%;
+    --foreground: 210 20% 94%;
+    --muted-foreground: 215 16% 65%;
+    --card-foreground: 210 20% 94%;
+    --popover-foreground: 210 20% 94%;
+    --secondary-foreground: 210 20% 94%;
+    --accent-foreground: 210 20% 94%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 0 0% 100%;
+    --success: 142 69% 58%;
+    --success-foreground: 142 70% 8%;
+    --danger: 0 74% 62%;
+    --danger-foreground: 0 70% 8%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 38 90% 8%;
+    --destructive: 0 74% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 16% 21%;
+    --input: 220 16% 21%;
+    --ring: 217 91% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: dark;
+    overflow-x: hidden;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+  /* 数字与价格默认使用等宽数字,确保对齐 */
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+  /* 移动端防溢出通用规则 */
+  img, video, canvas, svg, iframe {
+    max-width: 100%;
+    height: auto;
+  }
+  pre, code {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    overflow-x: auto;
+  }
+  /* 防止长文本/数字溢出 */
+  .truncate-safe {
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    word-break: break-word;
+  }
+  /* 关键:确保所有元素都不会导致页面横向滚动 */
+  * {
+    max-width: 100%;
+  }
+  /* 防止 inline-block 元素溢出 */
+  inline-block,
+  [class*="inline-block"] {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* QF-S4-2026(2026-07-26):移动端全站响应式兜底(置于所有 @layer 之外,
+   确保优先级高于 @layer utilities 中的 text-[9px]/min-w-[XXX] 等类)。
+ * 策略:用 CSS 媒体查询一次性解决 411 处 text-[9/10/11px] 过小文字 +
+   22/29 个 <Table> 无 overflow-x-auto 溢出 + 长文本/数字溢出问题。
+ * 768px 以下统一:小字→12px / 表格横滑 / 长文本断行 / flex 自动换行。
+ * 不需要逐个改 411 处 className,只在这里覆盖一次。
+ */
+
+/* solo-020 QW-2(2026-07-27):桌面端 pre/code 防溢出兜底
+ * 根因:/dev/debug /admin/audit /dev/audit /free-models 等页的 <pre class="truncate">
+ * 或 <code class="truncate"> 用 Tailwind truncate(white-space:nowrap) 显示长 JSON,
+ * 导致 scrollWidth > clientWidth 数百像素溢出。
+ * 修复:对所有 pre 和 code 元素强制换行,忽略 truncate 的 nowrap。
+ * 影响:17 个 has_overflow 页面中 6 个由 pre/code 引起的可一次性消除。
+ * 安全性:_globals.css 不在任何 in_progress solo 范围内(solo-019-config-ux-audit-cleanup 已 completed)。
+ */
+pre, code {
+  white-space: pre-wrap !important;
+  word-break: break-all;
+  overflow-wrap: break-word;
+}
+pre.truncate, code.truncate {
+  white-space: pre-wrap !important;
+  text-overflow: clip !important;
+  overflow: visible !important;
+}
+@media (max-width: 768px) {
+  /* 0) 关键:防止页面级横向滚动,但允许局部横向滚动 */
+  html, body {
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
+  }
+  
+  /* 0.1) 保护横向滚动容器不被全局 max-width 限制 */
+  .responsive-table-wrap,
+  [class*="overflow-x-auto"],
+  [class*="overflow-x-scroll"],
+  table {
+    max-width: none !important;
+  }
+  
+  /* 0.2) 确保 main 内容区不溢出 */
+  main {
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  
+  /* 0.3) 卡片和面板容器防溢出 */
+  [class*="card"],
+  [class*="panel"],
+  [class*="section"],
+  [class*="grid"],
+  [class*="flex"] {
+    max-width: 100%;
+  }
+
+  /* 1) 过小文字统一升到 12px(移动端可读下限)
+     用属性选择器 [class*=...] 避免转义问题,匹配 className 含该子串的元素 */
+  [class*="text-[9px]"],
+  [class*="text-[10px]"],
+  [class*="text-[11px]"] {
+    font-size: 12px !important;
+    line-height: 1.4;
+  }
+
+  /* 2) 所有 table 父容器自动横滑(不破坏已包 overflow-x-auto 的表格) */
+  figure:has(table),
+  div:has(> table) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 3) 长 token / 哈希 / 钱包地址自动断行 */
+  .font-mono,
+  [class*="font-mono"] {
+    word-break: break-all;
+    overflow-wrap: break-word;
+  }
+
+  /* 4) flex 容器内多个按钮自动换行(防溢出) */
+  [class*="flex"][class*="items-center"][class*="gap-2"]:not([class*="flex-nowrap"]):not([class*="flex-1"]),
+  [class*="flex"][class*="items-center"][class*="gap-3"]:not([class*="flex-nowrap"]):not([class*="flex-1"]) {
+    flex-wrap: wrap;
+  }
+
+  /* 5) 固定大宽度的最小宽度在小屏放开 */
+  [class*="min-w-[200px]"],
+  [class*="min-w-[240px]"],
+  [class*="min-w-[280px]"],
+  [class*="min-w-[300px]"],
+  [class*="min-w-[320px]"],
+  [class*="min-w-[400px]"],
+  [class*="min-w-[480px]"] {
+    min-width: 0 !important;
+  }
+
+  /* 6) 固定宽度元素在小屏自适应 */
+  [class*="w-[300px]"],
+  [class*="w-[320px]"],
+  [class*="w-[360px]"],
+  [class*="w-[400px]"],
+  [class*="w-[480px]"],
+  [class*="w-[500px]"],
+  [class*="w-[600px]"],
+  [class*="w-[800px]"],
+  [class*="w-[900px]"] {
+    width: 100% !important;
+  }
+
+  /* 6) (2026-07-28 删除)旧规则"[class*=grid-cols-3..6] 强制 2 列 !important"会误伤
+   *    响应式类(xl:grid-cols-4 子串匹配)→ /market K线盘口在 390px 被压成 2 列。
+   *    设计系统 v2 页面全部显式声明移动端列数(grid-cols-1 起步),不再需要全局兜底;
+   *    且用户约束:移动端表单/数据网格一律单列。
+   */
+
+  /* 7) 长文本默认断行(防止英文 URL/路径溢出) */
+  p, span, td, th, div {
+    overflow-wrap: break-word;
+  }
+
+  /* 8) 响应式数据表格:sticky 首列 + 横向滚动(solo-002 S-12 方案)
+   * 根因:之前用 md:hidden + card stacking 在移动端隐藏表格改显卡片,
+   *   破坏金融数据二维对比能力,用户反馈"硬堆叠卡片挤在一个区块很不美观"。
+   * 方案:保留单一 <table>,移动端首列 sticky left + 横向滚动 + 数值列等宽对齐。
+   * 来源:GitHub TanStack/table column-pinning-sticky + shadcn/ui Pinned Columns Table
+   *       + ideav/crm PR #1780 真实生产实现。
+   * 用法:外层容器加 .responsive-table-wrap,首列 th/td 自动 sticky。
+   *   不加此类时退化为普通表格,不影响其他场景。
+   */
+  /* 移动端 main padding-bottom:绑定 BottomNav 高度 + safe-area-inset-bottom
+   * 根因:固定数值 pb-20(80px)在不同设备上可能不足或过多,导致底部内容被遮挡
+   * 或留白过大。改用 CSS 变量,与 BottomNav 高度绑定,确定性解决遮挡问题。
+   * 只有当 --bottom-nav-h 被设置时才应用额外的 padding-bottom
+   */
+  main {
+    padding-bottom: calc(var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom)) !important;
+  }
+  .responsive-table-wrap {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    /* 右侧渐变提示:告诉用户还有更多列可滑 */
+    background:
+      linear-gradient(to right, hsl(var(--card)) 30%, transparent 30%),
+      linear-gradient(to right, transparent 70%, hsl(var(--card)) 70%);
+    background-position: left center, right center;
+    background-repeat: no-repeat;
+    background-size: 24px 100%, 24px 100%;
+    background-attachment: local, local;
+    /* 添加滚动阴影提示 */
+    &::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 20px;
+      background: linear-gradient(to left, hsl(var(--card)) 0%, transparent 100%);
+      pointer-events: none;
+    }
+  }
+  .responsive-table-wrap table {
+    /* S-3 修复(2026-07-28):移动端设置合理最小宽度,确保表格可横向滚动,
+       同时每列有足够空间显示内容。 */
+    min-width: 600px;
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+  }
+  /* 表格单元格在移动端缩小内边距 */
+  .responsive-table-wrap table th,
+  .responsive-table-wrap table td {
+    padding: 8px 6px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+  /* 表格头部文字更小 */
+  .responsive-table-wrap table th {
+    font-size: 11px !important;
+    font-weight: 500;
+  }
+  /* sticky 首列(默认:第一列 = symbol/资产名)*/
+  .responsive-table-wrap table > thead > tr > th:first-child,
+  .responsive-table-wrap table > tbody > tr > td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background-color: hsl(var(--muted) / 0.5);
+    border-right: 2px solid hsl(var(--border));
+    /* 防止 hover 时露馅 */
+    box-shadow: 4px 0 6px -4px hsl(0 0% 0% / 0.4) inset;
+  }
+  .responsive-table-wrap table > thead > tr > th:first-child {
+    z-index: 3;
+    background-color: hsl(var(--card));
+  }
+  .responsive-table-wrap table > tbody > tr > td:first-child {
+    background-color: hsl(var(--card));
+  }
+  /* hover 同步首列背景 */
+  .responsive-table-wrap table > tbody > tr:hover > td:first-child {
+    background-color: hsl(var(--accent) / 0.5);
+  }
+  /* sticky 末列(可选:加 .has-sticky-actions 时,末列 = 操作按钮)*/
+  .responsive-table-wrap.has-sticky-actions table > thead > tr > th:last-child,
+  .responsive-table-wrap.has-sticky-actions table > tbody > tr > td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background-color: hsl(var(--card));
+    border-left: 2px solid hsl(var(--border));
+    box-shadow: -4px 0 6px -4px hsl(0 0% 0% / 0.4) inset;
+  }
+  .responsive-table-wrap.has-sticky-actions table > thead > tr > th:last-child {
+    z-index: 3;
+  }
+  .responsive-table-wrap.has-sticky-actions table > tbody > tr:hover > td:last-child {
+    background-color: hsl(var(--accent) / 0.5);
+  }
+  /* 数值列默认右对齐 + 等宽数字(移动端对齐更整齐)*/
+  .responsive-table-wrap table td.tabular-nums,
+  .responsive-table-wrap table th.tabular-nums {
+    text-align: right;
+  }
+}
+
+/* 桌面端(≥769px)也保留 responsive-table-wrap 的 sticky 首列能力,
+   但只在表格实际超出容器时才需要横向滚动。*/
+@layer utilities {
+  .responsive-table-wrap {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+  }
+  .responsive-table-wrap table {
+    min-width: 100%;
+    width: 100%;
+  }
+}
+
+@layer utilities {
+  /* 自定义细滚动条 — 交易终端风格 */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(220 14% 26%) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(220 14% 22%);
+    border-radius: 3px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(220 14% 30%);
+  }
+
+  /* 状态指示点 */
+  .status-dot {
+    @apply inline-block h-1.5 w-1.5 rounded-full;
+  }
+
+  /* 价格右对齐等宽 */
+  .num {
+    @apply font-mono tabular-nums text-right;
+  }
+
+  /* QF-P2-2:卡片阴影层级系统 — 现代化 SaaS 视觉 */
+  .shadow-card {
+    box-shadow:
+      0 1px 2px -1px rgb(0 0 0 / 0.25),
+      0 1px 3px -1px rgb(0 0 0 / 0.2);
+  }
+  .shadow-card-hover {
+    box-shadow:
+      0 6px 16px -6px rgb(0 0 0 / 0.4),
+      0 2px 6px -3px rgb(0 0 0 / 0.3);
+  }
+  .shadow-glow-primary {
+    box-shadow: 0 0 0 1px hsl(217 91% 60% / 0.2),
+      0 0 16px -4px hsl(217 91% 60% / 0.3);
+  }
+  .shadow-glow-success {
+    box-shadow: 0 0 0 1px hsl(142 71% 45% / 0.2),
+      0 0 12px -4px hsl(142 71% 45% / 0.3);
+  }
+  .shadow-glow-danger {
+    box-shadow: 0 0 0 1px hsl(0 84% 60% / 0.2),
+      0 0 12px -4px hsl(0 84% 60% / 0.3);
+  }
+
+  /* QF-P2-2:渐变背景工具类 */
+  .bg-gradient-primary {
+    background: linear-gradient(
+      135deg,
+      hsl(217 91% 60%) 0%,
+      hsl(217 91% 50%) 100%
+    );
+  }
+  .bg-gradient-success {
+    background: linear-gradient(
+      135deg,
+      hsl(142 71% 45%) 0%,
+      hsl(142 71% 35%) 100%
+    );
+  }
+  .bg-gradient-danger {
+    background: linear-gradient(
+      135deg,
+      hsl(0 84% 60%) 0%,
+      hsl(0 84% 50%) 100%
+    );
+  }
+
+  /* QF-P2-2:文字渐变(用于标题强调) */
+  .text-gradient-primary {
+    background: linear-gradient(
+      135deg,
+      hsl(217 91% 65%) 0%,
+      hsl(217 91% 55%) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+
+  /* QF-P2-2:毛玻璃效果 */
+  .backdrop-blur-card {
+    backdrop-filter: blur(12px);
+    background: hsl(222 24% 9% / 0.7);
+  }
+
+  /* QF-P2-2:卡片悬停过渡动画 */
+  .card-hover-transition {
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .card-hover-transition:hover {
+    transform: translateY(-1px);
+    border-color: hsl(220 18% 25%);
+  }
+
+  /* QF-P2-2:数字闪烁动画(价格更新时) */
+  @keyframes price-flash-up {
+    0% {
+      color: hsl(142 71% 60%);
+    }
+    100% {
+      color: inherit;
+    }
+  }
+  @keyframes price-flash-down {
+    0% {
+      color: hsl(0 84% 70%);
+    }
+    100% {
+      color: inherit;
+    }
+  }
+  .price-flash-up {
+    animation: price-flash-up 0.6s ease-out;
+  }
+  .price-flash-down {
+    animation: price-flash-down 0.6s ease-out;
+  }
+
+  /* QF-P2-2:骨架屏脉冲(替代默认 animate-pulse) */
+  @keyframes shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(222 24% 9%) 0%,
+      hsl(222 24% 14%) 50%,
+      hsl(222 24% 9%) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite linear;
+  }
+
+  /* QF-UI-2026:骨架屏 shimmer 兜底类(供 Skeleton 组件直接引用) */
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(220 18% 12%) 0%,
+      hsl(220 18% 18%) 50%,
+      hsl(220 18% 12%) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.6s infinite linear;
+  }
+
+  /* QF-UI-2026:入场动画 — 现代 SaaS 标配 */
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes slide-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  .animate-fade-in {
+    animation: fade-in 0.3s ease-out;
+  }
+  .animate-slide-up {
+    animation: slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .animate-scale-in {
+    animation: scale-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .animate-slide-in-right {
+    animation: slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* QF-UI-2026:渐变边框(用于强调卡片/活跃项) */
+  .border-gradient-primary {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(hsl(222 24% 9%), hsl(222 24% 9%)) padding-box,
+      linear-gradient(135deg, hsl(217 91% 60% / 0.6), hsl(217 91% 60% / 0.1))
+        border-box;
+  }
+
+  /* QF-UI-2026:卡片 hover 增强(配合 .card-hover-transition 使用) */
+  .card-hover-lift {
+    transition:
+      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.25s ease,
+      border-color 0.25s ease;
+  }
+  .card-hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 8px 24px -8px rgb(0 0 0 / 0.5),
+      0 2px 8px -4px rgb(0 0 0 / 0.4);
+    border-color: hsl(220 18% 28%);
+  }
+
+  /* QF-UI-2026:活跃导航项渐变背景 */
+  .nav-active-gradient {
+    background: linear-gradient(
+      90deg,
+      hsl(217 91% 60% / 0.12) 0%,
+      hsl(217 91% 60% / 0.02) 100%
+    );
+  }
+
+  /* QF-UI-2026:毛玻璃顶栏(增强 backdrop-blur-card) */
+  .glass-bar {
+    backdrop-filter: blur(16px) saturate(180%);
+    background: hsl(220 26% 5% / 0.72);
+  }
+
+  /* QF-UI-2026:focus-visible 蓝色光环(替代默认 ring) */
+  .focus-ring {
+    transition: box-shadow 0.15s ease;
+  }
+  .focus-ring:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px hsl(220 26% 5%), 0 0 0 4px hsl(217 91% 60% / 0.5);
+  }
+
+  /* QF-UI-2026:数字滚动入场(用于价格/统计卡) */
+  @keyframes count-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .animate-count-in {
+    animation: count-in 0.4s ease-out;
+  }
+
+  /* QF-UI-2026:状态点呼吸(增强 status-dot) */
+  @keyframes status-pulse {
+    0%,
+    100% {
+      opacity: 1;
+      box-shadow: 0 0 0 0 currentColor;
+    }
+    50% {
+      opacity: 0.7;
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+  .status-dot-pulse {
+    animation: status-pulse 2s ease-in-out infinite;
+  }
+
+  /* ============================================================ */
+  /* solo-005 S-3(2026-07-27):科幻未来感动效系统                  */
+  /* 设计原则:动效而非颜色,沿用现有深色主题,只增加视觉层次       */
+  /* 性能:全部 CSS 实现,无 JS,粒度可控,移动端可降级              */
+  /* ============================================================ */
+
+  /* 1) 流光边框(Stream Border)— 卡片边缘流光动画 */
+  @keyframes stream-border {
+    0% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 200% 50%;
+    }
+  }
+  .stream-border {
+    position: relative;
+    background:
+      linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+      linear-gradient(
+        90deg,
+        hsl(217 91% 60% / 0.4) 0%,
+        hsl(217 91% 60% / 0.1) 25%,
+        hsl(217 91% 60% / 0.4) 50%,
+        hsl(217 91% 60% / 0.1) 75%,
+        hsl(217 91% 60% / 0.4) 100%
+      )
+        border-box;
+    background-size: 200% 100%;
+    border: 1px solid transparent;
+    animation: stream-border 6s linear infinite;
+  }
+
+  /* 2) 扫描线(Scan Line)— 面板水平扫描效果 */
+  @keyframes scan-line {
+    0% {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    90% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(2000%);
+      opacity: 0;
+    }
+  }
+  .scan-line-container {
+    position: relative;
+    overflow: hidden;
+  }
+  .scan-line-container::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(217 91% 60% / 0.6) 50%,
+      transparent
+    );
+    animation: scan-line 4s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* 3) 全息边框(Holographic Border)— 渐变边框 + 微光晕 */
+  @keyframes holo-shift {
+    0%,
+    100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+  }
+  .holo-border {
+    position: relative;
+    background:
+      linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+      linear-gradient(
+        135deg,
+        hsl(217 91% 60% / 0.5),
+        hsl(142 71% 45% / 0.2),
+        hsl(217 91% 60% / 0.5),
+        hsl(38 92% 50% / 0.2),
+        hsl(217 91% 60% / 0.5)
+      )
+        border-box;
+    background-size: 300% 100%;
+    border: 1px solid transparent;
+    animation: holo-shift 8s ease-in-out infinite;
+  }
+
+  /* 4) 发光脉冲(Glow Pulse)— 卡片/按钮发光呼吸 */
+  @keyframes glow-pulse {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 1px hsl(217 91% 60% / 0.2),
+        0 0 12px -4px hsl(217 91% 60% / 0.3);
+    }
+    50% {
+      box-shadow:
+        0 0 0 1px hsl(217 91% 60% / 0.4),
+        0 0 20px -2px hsl(217 91% 60% / 0.5);
+    }
+  }
+  .glow-pulse {
+    animation: glow-pulse 3s ease-in-out infinite;
+  }
+
+  /* 5) 数据雨(Data Rain)— 矩阵风格背景(轻量,不干扰阅读) */
+  @keyframes data-rain {
+    0% {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+    10% {
+      opacity: 0.3;
+    }
+    90% {
+      opacity: 0.3;
+    }
+    100% {
+      transform: translateY(100vh);
+      opacity: 0;
+    }
+  }
+  .data-rain-bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .data-rain-bg::before,
+  .data-rain-bg::after {
+    content: "01 10 11 00 01 10 11 00 01 10 11 00 01 10 11 00 01 10 11 00";
+    position: absolute;
+    top: 0;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.4;
+    color: hsl(217 91% 60% / 0.15);
+    white-space: pre;
+    animation: data-rain 20s linear infinite;
+  }
+  .data-rain-bg::after {
+    left: 60%;
+    animation-delay: -10s;
+    animation-duration: 25s;
+  }
+
+  /* 6) 网格脉冲(Grid Pulse)— 科技感网格背景 */
+  @keyframes grid-pulse {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 0.6;
+    }
+  }
+  .grid-bg {
+    background-image:
+      linear-gradient(hsl(217 91% 60% / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(217 91% 60% / 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+    animation: grid-pulse 4s ease-in-out infinite;
+  }
+
+  /* 7) 数字滚动入场(增强版)— 多位数字逐位翻滚 */
+  @keyframes digit-roll {
+    0% {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+    100% {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+  .digit-roll {
+    display: inline-block;
+    animation: digit-roll 0.5s ease-out;
+  }
+
+  /* 8) 状态指示器发光环(增强 status-dot) */
+  .status-ring {
+    position: relative;
+    display: inline-block;
+  }
+  .status-ring::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    opacity: 0.4;
+    animation: status-pulse 2s ease-in-out infinite;
+  }
+
+  /* 9) 卡片入场流光(Card Entry Glow)— 首次渲染时流光划过 */
+  @keyframes card-entry-glow {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+  .card-entry-glow {
+    position: relative;
+    overflow: hidden;
+  }
+  .card-entry-glow::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(217 91% 60% / 0.1) 50%,
+      transparent
+    );
+    background-size: 200% 100%;
+    animation: card-entry-glow 1.2s ease-out;
+    pointer-events: none;
+  }
+
+  /* 10) 实时数据流(Real-time Data Stream)— 垂直流光条 */
+  @keyframes vertical-stream {
+    0% {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+    50% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(100%);
+      opacity: 0;
+    }
+  }
+  .vertical-stream {
+    position: relative;
+    overflow: hidden;
+  }
+  .vertical-stream::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(
+      180deg,
+      transparent,
+      hsl(217 91% 60% / 0.6) 50%,
+      transparent
+    );
+    animation: vertical-stream 3s ease-in-out infinite;
+  }
+
+  /* 11) 全息面板渐变(Holographic Panel)— 用于关键面板 */
+  .holo-panel {
+    background:
+      linear-gradient(
+        135deg,
+        hsl(222 24% 9% / 0.95) 0%,
+        hsl(222 24% 12% / 0.95) 50%,
+        hsl(222 24% 9% / 0.95) 100%
+      ),
+      linear-gradient(
+        135deg,
+        hsl(217 91% 60% / 0.03),
+        hsl(142 71% 45% / 0.02),
+        hsl(217 91% 60% / 0.03)
+      );
+    border: 1px solid hsl(220 18% 20%);
+    position: relative;
+  }
+  .holo-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      135deg,
+      hsl(217 91% 60% / 0.3),
+      transparent 30%,
+      transparent 70%,
+      hsl(217 91% 60% / 0.2)
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* 13) frontend-refactor R-1:呼吸动画(空状态图标)与无缝行情条 */
+  @keyframes breathe {
+    0%,
+    100% {
+      transform: scale(1);
+      opacity: 0.7;
+    }
+    50% {
+      transform: scale(1.08);
+      opacity: 1;
+    }
+  }
+  @keyframes ticker-scroll {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  /* 12) 性能降级:移动端与 prefers-reduced-motion 关闭重型动效 */
+  @media (max-width: 768px) {
+    .data-rain-bg,
+    .grid-bg {
+      display: none;
+    }
+    .stream-border,
+    .holo-border,
+    .glow-pulse {
+      animation-duration: 12s;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stream-border,
+    .scan-line-container::before,
+    .holo-border,
+    .glow-pulse,
+    .data-rain-bg::before,
+    .data-rain-bg::after,
+    .grid-bg,
+    .card-entry-glow::after,
+    .vertical-stream::before,
+    .status-dot-pulse,
+    .status-ring::after {
+      animation: none !important;
+    }
+  }
+}
+
+/* 选区颜色 */
+::selection {
+  background: hsl(217 91% 60% / 0.3);
+  color: hsl(210 20% 98%);
+}

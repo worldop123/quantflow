@@ -1,0 +1,117 @@
+name: Security DAST (OWASP ZAP)
+
+# QF-P3-6:OWASP ZAP DAST 自动化扫描,manual trigger only。
+# DAST 耗时长(5-30min)、需访问运行中的 staging 实例,不在 PR/push 触发。
+# 触发方式:GitHub Actions UI → 选 workflow → Run workflow → 填入 DAST_TARGET_URL。
+#
+# 用 owasp/zap2docker-stable 镜像在 runner 内启动 ZAP daemon,
+# 跑 scripts/zap_dast_scan.py 扫描 staging,上传 HTML 报告为 artifact。
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "DAST 扫描目标 URL(staging,如 https://staging.example.com)"
+        required: true
+        default: "https://staging.example.com"
+      scan_duration:
+        description: "扫描时长(秒,默认 600=10min)"
+        required: false
+        default: "600"
+      include_api:
+        description: "是否同时扫描后端 API(/api/v1)"
+        type: boolean
+        required: false
+        default: true
+
+# 避免同一 staging 并发扫描(会互相污染 session)
+concurrency:
+  group: dast-${{ github.event.inputs.target_url }}
+  cancel-in-progress: false
+
+jobs:
+  zap-dast:
+    name: OWASP ZAP DAST Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install httpx (ZAP API client dep)
+        run: pip install httpx
+
+      - name: Pull OWASP ZAP Docker image
+        run: docker pull owasp/zap2docker-stable:latest
+
+      - name: Build scan targets
+        id: targets
+        run: |
+          TARGET="${{ github.event.inputs.target_url }}"
+          DURATION="${{ github.event.inputs.scan_duration }}"
+          INCLUDE_API="${{ github.event.inputs.include_api }}"
+          # 去掉末尾斜杠
+          TARGET="${TARGET%/}"
+          echo "target=$TARGET" >> $GITHUB_OUTPUT
+          echo "duration=$DURATION" >> $GITHUB_OUTPUT
+          if [ "$INCLUDE_API" = "true" ]; then
+            # 同时扫描前端 + /api/v1
+            echo "targets=$TARGET $TARGET/api/v1" >> $GITHUB_OUTPUT
+          else
+            echo "targets=$TARGET" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run ZAP DAST scan
+        env:
+          DAST_AUTH_TOKEN: ${{ secrets.DAST_AUTH_TOKEN }}
+        run: |
+          mkdir -p tests/security/reports
+          # --use-docker:强制用 owasp/zap2docker-stable 镜像(runner 上不装本地 ZAP)
+          # --zap-port 8090:容器端口映射 8090;脚本会拉容器 + 跑扫描 + 导出报告
+          python scripts/zap_dast_scan.py \
+            --use-docker \
+            --zap-port 8090 \
+            --duration "${{ steps.targets.outputs.duration }}" \
+            --report-dir tests/security/reports \
+            $(for t in ${{ steps.targets.outputs.targets }}; do echo "--target $t"; done)
+
+      - name: Upload ZAP reports as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-dast-report-${{ github.run_id }}
+          path: |
+            tests/security/reports/zap-report-*.html
+            tests/security/reports/zap-report-*.json
+            tests/security/reports/zap-logs/*.log
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: DAST summary
+        if: always()
+        run: |
+          echo "## OWASP ZAP DAST Scan Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Target:** ${{ steps.targets.outputs.target }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Duration:** ${{ steps.targets.outputs.duration }}s" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          # 找最新的 JSON 报告并提取告警数
+          LATEST_JSON=$(ls -t tests/security/reports/zap-report-*.json 2>/dev/null | head -1)
+          if [ -n "$LATEST_JSON" ] && [ -f "$LATEST_JSON" ]; then
+            python -c "
+          import json
+          d = json.load(open('$LATEST_JSON'))
+          print(f\"- **目标数:** {len(d.get('targets', []))}\")
+          print(f\"- **告警总数:** {d.get('total_alerts', 0)}\")
+          print(f\"- **高风险数:** {d.get('total_high_risk', 0)}\")
+          print(f\"- **HTML 报告:** \\\`\\\`\\\`{d.get('html_report_path', '')}\\\`\\\`\\\`\")
+          " >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- ❌ 未生成报告(扫描可能失败,查看 logs artifact)" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "完整报告见 artifact \`zap-dast-report-${{ github.run_id }}\`(保留 30 天)。" >> $GITHUB_STEP_SUMMARY

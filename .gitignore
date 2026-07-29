@@ -1,0 +1,197 @@
+# ============================================================================
+# QuantFlow - Quantum Trading Platform
+# Comprehensive .gitignore for open-source publishing
+# ============================================================================
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version-local
+
+# Testing / coverage
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Live API-key smoke test secrets
+tests/backend/live_keys.json
+**/live_keys.json
+
+# ---------- Node ----------
+node_modules/
+.pnp
+.pnp.js
+.pnp.cjs
+.pnp.mjs
+.yarn/
+*.tsbuildinfo
+next-env.d.ts
+
+# Next.js
+.next/
+out/
+.vercel
+
+# pnpm store
+.pnpm-store/
+pnpm-store/
+
+# Build outputs
+dist/
+build/
+
+# ---------- Environment & Secrets ----------
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+auth-state.json
+login-body.json
+login-test.json
+login-payload.json
+auth-state.json.bak
+
+# API keys & tokens (never commit)
+*.key
+*.pem
+*.p12
+*.pfx
+!**/*.example.key
+
+# ---------- IDE / Editor ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ---------- Docker / Infra ----------
+docker-compose.override.yml
+*.log
+logs/
+tmp/
+
+# ---------- Native deployment data (generated, never commit) ----------
+deploy/native/data/
+deploy/native/runtime/
+deploy/native/logs/
+deploy/native/*.sql
+deploy/native/*.log
+deploy/native/.env
+logs/native/
+pm2-startup.sh
+
+# PM2 runtime
+dump.pm2
+.pm2/
+
+# ---------- Project internal ----------
+# Knowledge base (not source code)
+.trae/
+
+# Screenshots ARE committed (open source showcase)
+# docs/screenshots/ is committed for GitHub README previews
+
+# Temporary scripts and data
+_tmp_*
+.tmp_*
+*.bak
+*.tmp
+tests/_*.json
+.tmp_create_test_user.py
+.tmp_diag_*.py
+frontend/probe-*.cjs
+frontend/take-screenshots.cjs
+frontend/test-mobile-*.cjs
+frontend/mobile-test-auth/
+frontend/login-body.json
+frontend/auth-state.json
+frontend/mobile-test*.log
+frontend/desktop-test*.log
+frontend/probe-overlap.cjs
+frontend/mobile-test-enhanced/
+frontend/mobile-test-results/
+_mobile_screens/
+_test_output*.txt
+debug_data_regression.py
+screenshots/
+
+# Root-level test files (contain hardcoded credentials)
+test_*.py
+test_all_pages.py
+test_realtime_monitor.py
+test_ui_visual.py
+infra/
+
+# ---------- Temporary / Junk ----------
+# Root-level jpg/png/sql only
+/*.jpg
+/*.png
+/*.sql
+me.json
+svc.json
+recent_logs.txt
+.tmp-test/
+
+# Random project
+viral-song-project/
+
+# Extra project files (not source)
+evolution.png.jpg
+heatmap-*.png.jpg
+login-page.png.jpg
+profile.png.jpg
+strategies.png.jpg
+
+# Windows special file
+backend/NUL
+
+# ---------- OS ----------
+.DS_Store
+*.DS_Store
+Desktop.ini
+
+# ---------- System ----------
+*.tsbuildinfo
+.next-timestamp
+*.tgz

@@ -1,0 +1,169 @@
+name: CD
+
+# CD pipeline:tag 触发(或手动)→ 构建 Docker 镜像 → 推送 GHCR → 可选 SSH 部署。
+# 镜像版本管理:latest + semver + sha-<short> 三标签。
+# 仅创建本文件;不修改任何代码/Dockerfile。
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "镜像 tag 覆盖值(留空则用 git 短 sha)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cd-${{ github.ref }}
+  # 不取消进行中的发布,避免半完成推送
+  cancel-in-progress: false
+
+jobs:
+  # ===== 构建 & 推送 backend 镜像到 GHCR =====
+  build-backend:
+    name: Build & Push Backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lowercase repository name
+        # GHCR 镜像名必须小写;github.repository 可能含大写字母。
+        id: repo
+        run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Extract version metadata
+        id: meta
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"   # v1.2.3
+            SEMVER="${TAG#v}"                # 1.2.3
+          else
+            SEMVER="${{ inputs.image_tag }}"
+          fi
+          # 手动触发且未填 tag 时回退到短 sha
+          if [ -z "$SEMVER" ]; then SEMVER="sha-${GITHUB_SHA::7}"; fi
+          echo "semver=${SEMVER}" >> $GITHUB_OUTPUT
+          echo "sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          # 三标签:latest(滚动)/ semver(版本固定)/ sha-<short>(不可变溯源)
+          tags: |
+            ghcr.io/${{ steps.repo.outputs.name }}/quantflow-backend:latest
+            ghcr.io/${{ steps.repo.outputs.name }}/quantflow-backend:${{ steps.meta.outputs.semver }}
+            ghcr.io/${{ steps.repo.outputs.name }}/quantflow-backend:sha-${{ steps.meta.outputs.sha }}
+          # GitHub Actions cache 提速重复构建
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ===== 构建 & 推送 frontend 镜像到 GHCR =====
+  build-frontend:
+    name: Build & Push Frontend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lowercase repository name
+        id: repo
+        run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Extract version metadata
+        id: meta
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            SEMVER="${TAG#v}"
+          else
+            SEMVER="${{ inputs.image_tag }}"
+          fi
+          if [ -z "$SEMVER" ]; then SEMVER="sha-${GITHUB_SHA::7}"; fi
+          echo "semver=${SEMVER}" >> $GITHUB_OUTPUT
+          echo "sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push frontend image
+        # frontend/Dockerfile 多阶段:最终 stage = runner(standalone 生产镜像)。
+        # 不传 target,默认构建到 runner 阶段。
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.repo.outputs.name }}/quantflow-frontend:latest
+            ghcr.io/${{ steps.repo.outputs.name }}/quantflow-frontend:${{ steps.meta.outputs.semver }}
+            ghcr.io/${{ steps.repo.outputs.name }}/quantflow-frontend:sha-${{ steps.meta.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ===== 可选:SSH 部署到服务器(opt-in via secrets)=====
+  # 未配置 DEPLOY_HOST 时自动 skip,不阻断 pipeline。
+  # 启用方式:在 repo secrets 配 DEPLOY_HOST / DEPLOY_USER / DEPLOY_SSH_KEY / DEPLOY_PATH。
+  # 服务器需已安装 docker compose,且服务器上的 docker-compose.yml 应引用 GHCR 镜像
+  # (image: ghcr.io/<owner>/<repo>/quantflow-backend:<tag>)而非本地 build。
+  deploy:
+    name: Deploy via SSH
+    needs: [build-backend, build-frontend]
+    runs-on: ubuntu-latest
+    env:
+      # 通过 env 间接判断 secret 是否配置(job-level if 无法直接读 secrets)
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - name: Skip when deploy not configured
+        if: ${{ env.DEPLOY_HOST == '' }}
+        run: |
+          echo "::notice::SSH deploy skipped — DEPLOY_HOST secret 未配置。"
+          echo "启用部署需在 repo secrets 配置:"
+          echo "  DEPLOY_HOST     目标服务器 hostname/IP"
+          echo "  DEPLOY_USER     SSH 用户"
+          echo "  DEPLOY_SSH_KEY  SSH 私钥"
+          echo "  DEPLOY_PATH     服务器上项目路径(含 docker-compose.yml)"
+
+      - name: Deploy via SSH
+        if: ${{ env.DEPLOY_HOST != '' }}
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          # 拉取最新镜像 → 滚动重启 → 清理悬空镜像
+          script: |
+            cd "${{ secrets.DEPLOY_PATH }}"
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f

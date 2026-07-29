@@ -1,0 +1,25 @@
+{
+  "algorithm": "ppo",
+  "symbol": "ETH/USDT",
+  "timeframe": "1h",
+  "exchange": "binance",
+  "version": 1,
+  "is_preset": true,
+  "total_timesteps": 30000,
+  "window": 20,
+  "action_mode": "continuous",
+  "initial_balance": 10000.0,
+  "fee_rate": 0.0006,
+  "train_metrics": {
+    "num_timesteps": 30720,
+    "elapsed_sec": 201.5,
+    "eval_performance": {
+      "total_return": 0.06923953570074537,
+      "sharpe": 0.022480861423955105,
+      "max_drawdown": 0.1026236762149147,
+      "win_rate": 0.49540347293156284
+    }
+  },
+  "created_at": 1784890388.3433707,
+  "description": "预置通用 RL 模型(ETH/USDT 1h),基于 binance 历史数据训练,非特定币种优化,建议基于自有时序微调"
+}

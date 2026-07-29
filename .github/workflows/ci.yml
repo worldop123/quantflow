@@ -1,0 +1,196 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- Backend: lint + typecheck + unit test + coverage ----------
+  backend-lint-test:
+    name: Backend Lint & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/pyproject.toml"
+
+      - name: Install dependencies
+        # uv sync 默认装 dev group(pytest/pytest-asyncio/pytest-cov/ruff/mypy 等)
+        run: uv sync
+
+      - name: Ruff check
+        run: uv run ruff check .
+
+      - name: Mypy
+        run: uv run mypy .
+
+      - name: Pytest with coverage
+        # tests/backend/pytest.ini 提供 asyncio_mode=auto + session loop scope,
+        # 无 postgres/LIVE_* 密钥时集成测试与 live 测试自动 skip,本 job 只跑纯单测。
+        # pytest-cov 已在 dev group(pyproject.toml),--cov 生成 coverage.xml 供上传。
+        run: uv run pytest ../tests/backend -v --cov=. --cov-report=xml --cov-report=term-missing
+
+      - name: Upload backend coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@v4
+        with:
+          files: backend/coverage.xml
+          flags: backend
+          name: backend-unit-coverage
+          # 公开仓库可 tokenless;私有仓库需在 repo secrets 配 CODECOV_TOKEN。
+          # fail_ci_if_error=false 避免未配 token 时拖垮 CI(coverage 仅作可视化)。
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ---------- Backend: 集成测试(postgres + redis service container)----------
+  backend-integration:
+    name: Backend Integration
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      # 与 docker-compose.yml 对齐:TimescaleDB 镜像(init-db.sql 依赖 timescaledb 扩展)
+      postgres:
+        image: timescale/timescaledb:2.17.2-pg16
+        env:
+          POSTGRES_USER: cc
+          POSTGRES_PASSWORD: cc_secret_change_me
+          POSTGRES_DB: cc
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cc -d cc"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # service container 通过 localhost 访问(GitHub Actions runner 网络模型)
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: cc
+      POSTGRES_PASSWORD: cc_secret_change_me
+      POSTGRES_DB: cc
+      DATABASE_URL: postgresql+asyncpg://cc:cc_secret_change_me@localhost:5432/cc
+      REDIS_URL: redis://localhost:6379/0
+      MARKET_DATA_BUS: redis
+      # CI 环境最小化:关闭行情自动采集,避免后台 poller 联网拖慢/拖垮集成测试。
+      MARKET_DATA_AUTO_START: "false"
+      SECRET_KEY: ci-integration-secret-key-not-for-production-use-only-32+chars
+      ALGORITHM: HS256
+      DEFAULT_ADMIN_EMAIL: admin@admin.com
+      DEFAULT_ADMIN_PASSWORD: adminAdmin123
+      APP_ENV: test
+      APP_DEBUG: "false"
+      # MASTER_ENCRYPTION_KEY 由下方步骤动态生成(避免硬编码测试密钥)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/pyproject.toml"
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Generate CI-only Fernet key
+        # 每次运行生成临时 Fernet 密钥(KeyStore 加密 TOTP/敏感字段用),
+        # 仅本 CI 运行内有效,非生产密钥。cryptography 已是 backend 依赖。
+        run: |
+          echo "MASTER_ENCRYPTION_KEY=$(uv run python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> $GITHUB_ENV
+
+      - name: Run integration tests
+        # postgres/redis 可达 → conftest.async_client fixture 不再 skip,
+        # 集成测试(need_db / async_client)真正执行;live 测试无 LIVE_* 密钥仍自动 skip。
+        run: uv run pytest ../tests/backend -v
+
+  # ---------- Frontend: lint + test + coverage + build ----------
+  frontend-lint-test-build:
+    name: Frontend Lint & Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Install vitest coverage provider
+        # @vitest/coverage-v8 未在 package.json 声明(约束:不改代码文件),
+        # CI 临时安装以启用 --coverage;runner 环境丢弃,不影响 lockfile。
+        run: pnpm add -D @vitest/coverage-v8@^2.1.0
+
+      - name: Test with coverage
+        # vitest run + v8 coverage,输出 text + lcov(供 Codecov 上传)。
+        run: pnpm test -- --coverage --coverage.reporter=text --coverage.reporter=lcov
+
+      - name: Build
+        run: pnpm build
+
+      - name: Upload frontend coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@v4
+        with:
+          files: frontend/coverage/lcov.info
+          flags: frontend
+          name: frontend-coverage
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ---------- Docker Compose 校验 ----------
+  docker-build:
+    name: Docker Compose Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose config
+        run: docker compose config -q

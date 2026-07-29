@@ -1,0 +1,2 @@
+﻿WARNI [market_data.external_data_poller] [ext-data] coinglass funding BTC HTTP 500(进入冷却 600s): {"timestamp":17851534448
+76,"status":500,"error":"Internal Server Error","message":"","path":"/api/futures/fundingRate/current"}

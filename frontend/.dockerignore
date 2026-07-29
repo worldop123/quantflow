@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+build/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+Dockerfile
+.dockerignore
+# 日志 / IDE / 知识库产物
+*.log
+.trae/
+.idea/
+.vscode/
+coverage/
