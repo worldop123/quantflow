@@ -154,7 +154,7 @@ frontend/mobile-test-results/
 _mobile_screens/
 _test_output*.txt
 debug_data_regression.py
-screenshots/
+/screenshots/
 
 # Root-level test files (contain hardcoded credentials)
 test_*.py
