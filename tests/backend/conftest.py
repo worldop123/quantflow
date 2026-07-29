@@ -275,8 +275,7 @@ async def db_session():
 async def test_tenant(async_client) -> dict[str, str]:
     """注册全新独立租户 + admin 用户,返回 {tenant_id, user_id, token, email}。
 
-    与 admin_token 区别:admin_token 登录 super_admin(xloin888@163.com 或
-    admin@admin.com);test_tenant 注册一个独立 tenant_admin,用于:
+    与 admin_token 区别:admin_token 登录 super_admin(admin@quantflow.local);test_tenant 注册一个独立 tenant_admin,用于:
       - 验证 RLS 行级隔离(此租户看不到 admin_token 租户的数据)
       - 验证 role-based 权限(非 super_admin)
       - 避免污染默认管理员的关联数据
