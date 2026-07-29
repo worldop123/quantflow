@@ -82,27 +82,27 @@ curl -X POST http://localhost:8000/api/v1/auth/register \
 
 | 交易终端 Trading | 持仓监控 Positions | 行情看板 Market |
 |:---:|:---:|:---:|
-| ![Trading](docs/screenshots/desktop/trading.png) | ![Positions](docs/screenshots/desktop/positions.png) | ![Market](docs/screenshots/desktop/market.png) |
+| ![Trading](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/trading.png) | ![Positions](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/positions.png) | ![Market](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/market.png) |
 
 | 后台管理 Admin | 服务状态机 Service State | AI 决策 AI Decisions |
 |:---:|:---:|:---:|
-| ![Admin](docs/screenshots/desktop/admin.png) | ![Service State](docs/screenshots/desktop/admin_service-state.png) | ![AI Decisions](docs/screenshots/desktop/ai_decisions.png) |
+| ![Admin](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/admin.png) | ![Service State](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/admin_service-state.png) | ![AI Decisions](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/ai_decisions.png) |
 
 | 风险控制 Risk | 进化系统 Evolution | 期权市场 Options |
 |:---:|:---:|:---:|
-| ![Risk](docs/screenshots/desktop/risk.png) | ![Evolution](docs/screenshots/desktop/evolution.png) | ![Options](docs/screenshots/desktop/options.png) |
+| ![Risk](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/risk.png) | ![Evolution](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/evolution.png) | ![Options](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/desktop/options.png) |
 
 ### 移动端 Mobile (390px)
 
 | 首页 Home | 持仓 Positions | 交易 Trading |
 |:---:|:---:|:---:|
-| ![Mobile Home](docs/screenshots/mobile/home.png) | ![Mobile Positions](docs/screenshots/mobile/positions.png) | ![Mobile Trading](docs/screenshots/mobile/trading.png) |
+| ![Mobile Home](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/mobile/home.png) | ![Mobile Positions](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/mobile/positions.png) | ![Mobile Trading](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/mobile/trading.png) |
 
 | 后台 Admin | 服务状态 Service State | AI 决策 AI Decisions |
 |:---:|:---:|:---:|
-| ![Mobile Admin](docs/screenshots/mobile/admin.png) | ![Mobile Service State](docs/screenshots/mobile/admin_service-state.png) | ![Mobile AI](docs/screenshots/mobile/ai_decisions.png) |
+| ![Mobile Admin](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/mobile/admin.png) | ![Mobile Service State](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/mobile/admin_service-state.png) | ![Mobile AI](https://raw.githubusercontent.com/worldop123/quantflow/main/docs/screenshots/mobile/ai_decisions.png) |
 
-更多截图请查看 [docs/screenshots/README.md](docs/screenshots/README.md)
+更多截图请查看 [docs/screenshots/README.md](https://github.com/worldop123/quantflow/blob/main/docs/screenshots/README.md)
 
 ---
 
